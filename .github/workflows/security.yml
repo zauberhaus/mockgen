@@ -1,0 +1,62 @@
+name: Security
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # runs-on is fixed when a job is queued: the runner is chosen in a job of
+  # its own, on a hosted runner, before the job that uses it.
+  runners:
+    runs-on: ubuntu-latest
+    outputs:
+      linux_amd64: ${{ steps.runners.outputs.linux_amd64 }}
+    steps:
+    - name: Checkout Actions
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        sparse-checkout: .github/actions
+
+    - name: Choose Runners
+      id: runners
+      uses: ./.github/actions/choose-runners
+      with:
+        app-id: ${{ secrets.RELEASE_APP_ID }}
+        private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        use-self-hosted: ${{ vars.USE_SELF_HOSTED }}
+        linux-amd64-scale-set: ${{ vars.RUNNER_SCALE_SET_LINUX_AMD64 }}
+
+  security:
+    needs: runners
+    runs-on: ${{ fromJSON(needs.runners.outputs.linux_amd64) }}
+
+    container:
+      image: ghcr.io/zauberhaus/security-scanner:latest
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0 # gitleaks scans the full history
+
+    - name: Trust workspace
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+    - name: Run go vet
+      run: go vet ./...
+
+    - name: Run govulncheck
+      run: go tool govulncheck ./...
+
+    - name: Run govulncheck
+      run: go tool gosec -exclude-generated ./...
+
+    - name: Run gitleaks (working tree)
+      run: go tool gitleaks dir --no-banner --redact .
+
+    - name: Run gitleaks (git history)
+      run: go tool gitleaks git --no-banner --redact .
+

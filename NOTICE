@@ -1,0 +1,6 @@
+mockgen (generics edition)
+Copyright 2026 Zauberhaus
+
+This product includes software adapted from go.uber.org/mock
+(https://github.com/uber-go/mock), Copyright 2010 Google Inc.,
+licensed under the Apache License, Version 2.0.

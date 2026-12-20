@@ -1,0 +1,30 @@
+version: "0.2"
+language: en,en-AU,en-GB
+import:
+  - "@cspell/dict-en-gb/cspell-ext.json"
+  - "@cspell/dict-en-au/cspell-ext.json"
+ignorePaths:
+  - go.mod
+  - go.sum
+  - .gitignore
+  - internal/e2e/mocks/mocks.go
+  - internal/e2e/mocks/typed.go
+words:
+  - coverprofile
+  - fromdateiso
+  - Fset
+  - gocover
+  - GOFLAGS
+  - gomock
+  - GOPATH
+  - gotestfmt
+  - iface
+  - isgomock
+  - mockgen
+  - nosuchflag
+  - nysmh
+  - pkgs
+  - Stringish
+  - testdata
+  - varargs
+  - zauberhaus

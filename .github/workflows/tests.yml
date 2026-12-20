@@ -1,0 +1,102 @@
+name: Run Tests
+run-name: "Test PR #${{ github.event.pull_request.number }} - ${{ github.event.pull_request.title }}"
+
+# No path filter on the trigger: the "test" check is required by the main
+# ruleset, so the job has to be reported for every pull request (the
+# release-please PR only changes CHANGELOG.md and would otherwise wait for it
+# forever). Instead the job always runs and skips its steps, which counts as
+# success, when no Go file, go.mod or go.sum changed.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  # runs-on is fixed when a job is queued: the runner is chosen in a job of
+  # its own, on a hosted runner, before the job that uses it.
+  runners:
+    runs-on: ubuntu-latest
+    outputs:
+      linux_amd64: ${{ steps.runners.outputs.linux_amd64 }}
+    steps:
+    - name: Checkout Actions
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        sparse-checkout: .github/actions
+
+    - name: Choose Runners
+      id: runners
+      uses: ./.github/actions/choose-runners
+      with:
+        app-id: ${{ secrets.RELEASE_APP_ID }}
+        private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        use-self-hosted: ${{ vars.USE_SELF_HOSTED }}
+        linux-amd64-scale-set: ${{ vars.RUNNER_SCALE_SET_LINUX_AMD64 }}
+
+  test:
+    needs: runners
+    runs-on: ${{ fromJSON(needs.runners.outputs.linux_amd64) }}
+
+    # Go, GTK, WebKit, Playwright with Chromium, gocover-cobertura and
+    # gotestfmt are part of the image.
+    container:
+      image: ghcr.io/zauberhaus/go-test-runner:latest
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+
+    - name: Trust workspace
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+    - name: Check for Go changes
+      id: changes
+      env:
+        BASE: ${{ github.event.pull_request.base.sha }}
+      run: |
+        if git diff --name-only "$BASE"...HEAD | grep -Eq '(\.go|^go\.mod|^go\.sum)$'; then
+          echo "go=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "go=false" >> "$GITHUB_OUTPUT"
+          echo "No Go changes, skipping the tests"
+        fi
+
+    - name: Run Tests
+      if: steps.changes.outputs.go == 'true'
+      run: |
+        ./tests.sh
+
+    - name: Convert go coverage to cobertura format
+      if: steps.changes.outputs.go == 'true'
+      shell: bash
+      run: |
+        gocover-cobertura \
+          -ignore-dirs '^/tools' \
+          -ignore-files '_mock\.go$' \
+          < coverage.txt > coverage.xml
+
+    - name: Generate code coverage report
+      if: steps.changes.outputs.go == 'true'
+      uses: irongut/CodeCoverageSummary@51cc3a756ddcd398d447c044c02cb6aa83fdae95 # v1.3.0
+      with:
+        filename: coverage.xml
+        badge: false
+        fail_below_min: false
+        format: markdown
+        hide_branch_rate: false
+        hide_complexity: true
+        indicators: true
+        output: both
+        thresholds: '50 70'
+
+    - name: Add Coverage PR Comment
+      if: steps.changes.outputs.go == 'true'
+      uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+      with:
+        header: test
+        recreate: true
+        path: code-coverage-results.md

@@ -1,0 +1,6 @@
+mockgen
+node_modules
+package.json
+package-lock.json
+coverage.txt
+coverage.xml

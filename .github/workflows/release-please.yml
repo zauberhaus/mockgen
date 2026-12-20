@@ -1,0 +1,52 @@
+name: Release Check
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "**/*.go"
+      - "go.mod"
+      - "go.sum"
+      - "CHANGELOG.md"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 1.2.3)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      # A GitHub App token, not GITHUB_TOKEN: pull requests created with it
+      # start the required checks without a manual approval, and commits made
+      # through the API are signed, which the rulesets require.
+      - name: Create App Token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Check Commits
+        id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          release-type: go
+          release-as: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '' }}
+
+      - name: Merge Pull Request
+        if: steps.release.outputs.prs_created == 'true'
+        id: merge
+        run: gh pr merge --merge --auto "${{ fromJSON(steps.release.outputs.pr || '{}').number }}" 
+        env:
+          GH_REPO: ${{ github.repository }} # no checkout, so gh needs the repository
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
